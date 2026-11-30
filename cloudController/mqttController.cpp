@@ -151,7 +151,6 @@ namespace cloudController
 
                 logging(logLevel::info, "CB: Message Arrived");
                 logging(logLevel::info, std::format("CB: \ttopic: {}", msg->get_topic()));
-                logging(logLevel::info, std::format("CB: \tpayload: {}", msg->to_string()));
 
                 if (msg->get_topic() == subTopicRegistration)
                 {

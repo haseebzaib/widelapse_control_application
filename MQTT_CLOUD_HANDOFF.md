@@ -532,3 +532,42 @@ remote-command channel. On success `cmdData.data` contains `protocol`,
 `auto_reconnect`. A disconnected session has a null tunnel IP. This command
 does not include profile contents or credentials. On the gateway use
 `controlApp vpn import --profile client.ovpn`, then `controlApp vpn connect`.
+
+### Configure and read OpenVPN
+
+Publish the normal remote-command envelope with one of the following cmdType values.
+
+* `vpn_configuration` replaces the entire configuration. Set `cmdData.profile` to
+  the **UTF-8 contents** of the uploaded self-contained client .ovpn. Let your
+  JSON serializer escape the newlines. Omit credentials for certificate-only
+  authentication. The device validates the profile, saves client.ovpn and
+  vpn.json under /opt/widelapse/configs, and updates the VPN service's active
+  snapshot. With connect_on_startup true it requests a connection immediately.
+  Success confirms acceptance of the settings. Use vpn_status to check the tunnel.
+* `{"cmdType":"get_vpn_configuration","cmdData":{}}` reads the saved active
+  configuration. The response data includes configured, protocol, profile_file,
+  connect_on_startup, auto_reconnect, username and has_password. Profile content
+  and passwords are write-only. configured=false means no profile has been applied.
+* `{"cmdType":"vpn_status","cmdData":{}}` reads live state, connected and tunnel_ip.
+
+Example upload payload:
+
+```json
+{
+  "cmdType": "vpn_configuration",
+  "cmdData": {
+    "protocol": "openvpn",
+    "profile": "client\ndev tun\nproto udp\nremote vpn.example.com 1194\nremote-cert-tls server\n<ca>\nREPLACE_WITH_INLINE_CA_CERTIFICATE\n</ca>\nauth-user-pass\n",
+    "connect_on_startup": true,
+    "auto_reconnect": true,
+    "credentials": {
+      "username": "example-user",
+      "password": "example-password"
+    }
+  }
+}
+```
+
+Replies use the same cmdType and cmdData.status = success or failure.
+Use the authenticated TLS broker with per-device topic permissions. Send upload
+commands with retain=false to avoid storing client private keys on the broker.

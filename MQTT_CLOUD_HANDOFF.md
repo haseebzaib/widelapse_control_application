@@ -523,3 +523,12 @@ The reply currently uses `sftp_information`, not `get_sftp_information`, as its 
 The response includes the password as `savedPassword`, so treat this payload as credentials and mask the password in the cloud UI and logs.
 
 If reading the settings throws an error, the device returns `cmdType: "sftp_information"` with `cmdData.status: "failure"`, the error text in `cmdData.reason`, and no `data` field. This query runs on demand and is not included in the regular updates.
+
+### VPN status
+
+Send `cmdType: "vpn_status"` with an empty `cmdData` object on the existing
+remote-command channel. On success `cmdData.data` contains `protocol`,
+`configured`, `connected`, `state`, `tunnel_ip`, `connect_on_startup` and
+`auto_reconnect`. A disconnected session has a null tunnel IP. This command
+does not include profile contents or credentials. On the gateway use
+`controlApp vpn import --profile client.ovpn`, then `controlApp vpn connect`.

@@ -19,6 +19,7 @@ namespace cloudController
         static void wifi_setup(const nlohmann::json &data);
         static void scheduling_setup(const nlohmann::json &data);
         static void wifi_scan(const nlohmann::json &data);
+        static void vpn_status(const nlohmann::json &);
         static void total_shots(const nlohmann::json &data);
         static void picture_uploads(const nlohmann::json &data);
         static void sftp_information(const nlohmann::json &data);
@@ -29,6 +30,7 @@ namespace cloudController
             {"wifiSetup", wifi_setup},
             {"scheduling_setup", scheduling_setup},
             {"wifi_scan", wifi_scan},
+            {"vpn_status", vpn_status},
             {"total_shots", total_shots},
             {"picture_uploads", picture_uploads},
             {"sftp_information", sftp_information},
@@ -280,6 +282,21 @@ namespace cloudController
             catch (const std::exception &error)
             {
                 logging(logLevel::err, error.what());
+                reply["cmdData"] = {{"status", "failure"}, {"reason", error.what()}};
+            }
+            mqttController::remote_command_publish(reply.dump());
+        }
+
+        static void vpn_status(const nlohmann::json &)
+        {
+            auto reply = mqttMessageTemplates::remoteCommand();
+            reply["cmdType"] = "vpn_status";
+            try
+            {
+                reply["cmdData"] = {{"status", "success"}, {"data", utils::getVpnStatus()}};
+            }
+            catch (const std::exception &error)
+            {
                 reply["cmdData"] = {{"status", "failure"}, {"reason", error.what()}};
             }
             mqttController::remote_command_publish(reply.dump());

@@ -15,6 +15,7 @@ namespace utils
 
     nlohmann::json getNetworkInfo();
 
+    nlohmann::json getVpnStatus();
     bool reload_network();
     nlohmann::json getWifiScan();
     bool save_json(const std::string &path,const nlohmann::json &data);

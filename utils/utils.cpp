@@ -20,10 +20,9 @@ namespace utils
         return mac;
     }
 
-    nlohmann::json getNetworkInfo()
+    static nlohmann::json read_status(const char *command)
     {
-        FILE *pipe = popen(
-            "/usr/local/bin/widelapse-network --network", "r");
+        FILE *pipe = popen(command, "r");
 
         if (!pipe)
             throw std::runtime_error("Failed to execute script");
@@ -39,9 +38,19 @@ namespace utils
         int status = pclose(pipe);
 
         if (status != 0)
-            throw std::runtime_error("Network script failed");
+            throw std::runtime_error("Status command failed");
 
         return nlohmann::json::parse(output);
+    }
+
+    nlohmann::json getNetworkInfo()
+    {
+        return read_status("/usr/local/bin/widelapse-network --network");
+    }
+
+    nlohmann::json getVpnStatus()
+    {
+        return read_status("/usr/local/bin/widelapse-vpn status");
     }
 
     bool reload_network()

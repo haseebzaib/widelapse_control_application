@@ -69,8 +69,17 @@ static void transfer()
     mainSftpServer.transfer_pending_images(imageDirectory);
 }
 
-int main()
+#include <unistd.h>
+
+int main(int argc, char **argv)
 {
+    if (argc >= 2 && std::string_view(argv[1]) == "vpn")
+    {
+        execv("/usr/local/bin/widelapse-vpn", argv + 1);
+        perror("widelapse-vpn");
+        return 1;
+    }
+
     using namespace std::chrono;
 
     std::filesystem::create_directories(imageDirectory);

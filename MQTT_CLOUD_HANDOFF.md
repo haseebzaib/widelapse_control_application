@@ -571,3 +571,65 @@ Example upload payload:
 Replies use the same cmdType and cmdData.status = success or failure.
 Use the authenticated TLS broker with per-device topic permissions. Send upload
 commands with retain=false to avoid storing client private keys on the broker.
+
+### LAN and cellular configuration
+
+Use the existing device remote-command topics and success/failure envelope.
+The four commands are `lan_configuration`, `get_lan_configuration`,
+`cellular_configuration` and `get_cellular_configuration`. Get requests use an
+empty `cmdData`. A successful reply returns saved settings in `cmdData.data`.
+Network status telemetry shows the actual IP, connection and internet health.
+Changing the uplink carrying MQTT can interrupt delivery of the reply. Query
+the saved settings after reconnecting.
+
+Ethernet uses DHCP by default. For the UI checkbox, send this when checked:
+
+```json
+{"cmdType":"lan_configuration","cmdData":{"ipv4":"dhcp"}}
+```
+
+For a static address, send the board address, dotted netmask, optional gateway
+and up to two DNS servers in primary/secondary order. This camera-only example
+keeps internet traffic on Wi-Fi or LTE:
+
+```json
+{"cmdType":"lan_configuration","cmdData":{"enabled":true,"ipv4":"static","address":"192.168.50.1","netmask":"255.255.255.0","gateway":"","dns":[]}}
+```
+
+Configure the camera separately, for example as 192.168.50.2/24. Choose a
+subnet separate from the Wi-Fi or VPN network. For routed Ethernet set gateway
+to the router's on-link address and dns to its DNS servers.
+
+```json
+{"cmdType":"cellular_configuration","cmdData":{"enabled":true,"allow_roaming":true,"apn":"internet","username":"","password":"","sim_pin":""}}
+```
+
+Updates merge the supplied fields into the selected section. Omit password and
+sim_pin to retain their values; send an empty string to clear. Cellular readback
+returns has_password and has_sim_pin. An empty APN enables carrier lookup.
+Returning to DHCP clears saved static fields. Send credentials only over the
+authenticated broker and disable retained messages for configuration writes.
+
+To populate the LAN and LTE forms, publish each query separately:
+
+```json
+{"cmdType":"get_lan_configuration","cmdData":{}}
+```
+
+```json
+{"cmdType":"get_cellular_configuration","cmdData":{}}
+```
+
+Example replies for a gateway using router DHCP and automatic APN lookup:
+
+```json
+{"cmdType":"get_lan_configuration","cmdData":{"status":"success","reason":"","data":{"enabled":true,"interface":"end0","ipv4":"dhcp","address":"","netmask":"","gateway":"","dns":[]}}}
+```
+
+```json
+{"cmdType":"get_cellular_configuration","cmdData":{"status":"success","reason":"","data":{"enabled":true,"modem":"auto","apn":"","username":"","allow_roaming":true,"has_password":false,"has_sim_pin":false}}}
+```
+
+Configuration writes return the same settings shape under their own command
+name. Send only editable fields on write. The interface, modem selector and
+credential-presence flags are read-only.

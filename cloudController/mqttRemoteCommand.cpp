@@ -26,7 +26,7 @@ namespace cloudController
         static void wifi_setup(const nlohmann::json &data);
         static void scheduling_setup(const nlohmann::json &data);
         static void wifi_scan(const nlohmann::json &data);
-        static void vpn_configuration(const nlohmann::json &);
+        static void gateway_configuration(const nlohmann::json &);
         static void vpn_status(const nlohmann::json &);
         static void total_shots(const nlohmann::json &data);
         static void picture_uploads(const nlohmann::json &data);
@@ -38,8 +38,12 @@ namespace cloudController
             {"wifiSetup", wifi_setup},
             {"scheduling_setup", scheduling_setup},
             {"wifi_scan", wifi_scan},
-            {"vpn_configuration", vpn_configuration},
-            {"get_vpn_configuration", vpn_configuration},
+            {"lan_configuration", gateway_configuration},
+            {"get_lan_configuration", gateway_configuration},
+            {"cellular_configuration", gateway_configuration},
+            {"get_cellular_configuration", gateway_configuration},
+            {"vpn_configuration", gateway_configuration},
+            {"get_vpn_configuration", gateway_configuration},
             {"vpn_status", vpn_status},
             {"total_shots", total_shots},
             {"picture_uploads", picture_uploads},
@@ -299,55 +303,60 @@ namespace cloudController
 
         // Anonymous files carry the upload and response without shell expansion,
         // command-line credentials, pipe deadlocks or persistent staging files.
-        static nlohmann::json run_vpn_configuration(bool write, const nlohmann::json &payload)
+        static nlohmann::json run_configuration(const std::string &operation, bool write, const nlohmann::json &payload)
         {
             using File = std::unique_ptr<FILE, decltype(&fclose)>;
             File input(std::tmpfile(), fclose), output(std::tmpfile(), fclose);
             if (!input || !output)
-                throw std::runtime_error("Unable to stage VPN request");
+                throw std::runtime_error("Unable to stage gateway request");
             if (write)
             {
                 const auto body = payload.dump();
                 if (body.size() > 1024 * 1024 || fwrite(body.data(), 1, body.size(), input.get()) != body.size()
                     || fflush(input.get()) != 0 || fseek(input.get(), 0, SEEK_SET) != 0)
-                    throw std::runtime_error("Unable to stage VPN configuration");
+                    throw std::runtime_error("Unable to stage gateway configuration");
             }
-            char executable[] = "/usr/local/bin/widelapse-vpn";
+            const bool vpn = operation == "vpn_configuration" || operation == "get_vpn_configuration";
+            std::string executable = vpn ? "/usr/local/bin/widelapse-vpn" : "/usr/local/bin/widelapse-network";
             char configure[] = "configure", configuration[] = "configuration";
-            char *argv[] = {executable, write ? configure : configuration, nullptr};
+            char settings[] = "--settings";
+            std::string section = operation;
+            char *argv[] = {executable.data(), vpn ? (write ? configure : configuration) : settings,
+                            vpn ? nullptr : section.data(), nullptr};
             posix_spawn_file_actions_t actions;
             if (posix_spawn_file_actions_init(&actions) != 0)
-                throw std::runtime_error("Unable to prepare VPN helper");
+                throw std::runtime_error("Unable to prepare configuration helper");
             int error = posix_spawn_file_actions_adddup2(&actions, fileno(input.get()), STDIN_FILENO);
             if (!error)
                 error = posix_spawn_file_actions_adddup2(&actions, fileno(output.get()), STDOUT_FILENO);
             pid_t child;
             if (!error)
-                error = posix_spawn(&child, executable, &actions, nullptr, argv, environ);
+                error = posix_spawn(&child, executable.c_str(), &actions, nullptr, argv, environ);
             posix_spawn_file_actions_destroy(&actions);
             if (error)
-                throw std::runtime_error("Unable to launch VPN helper");
+                throw std::runtime_error("Unable to launch configuration helper");
             int status;
             pid_t waited;
             do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
             rewind(output.get());
             char buffer[8192];
             if (waited < 0 || !WIFEXITED(status) || !fgets(buffer, sizeof(buffer), output.get()))
-                throw std::runtime_error("VPN helper failed");
+                throw std::runtime_error("configuration helper failed");
             auto result = nlohmann::json::parse(buffer);
             if (WEXITSTATUS(status) != 0)
-                throw std::runtime_error(result.value("error", "VPN configuration failed"));
+                throw std::runtime_error(result.value("error", "Gateway configuration failed"));
             return result;
         }
 
-        static void vpn_configuration(const nlohmann::json &request)
+        static void gateway_configuration(const nlohmann::json &request)
         {
             auto reply = mqttMessageTemplates::remoteCommand();
             reply["cmdType"] = request.at("cmdType");
             try
             {
-                const bool write = reply["cmdType"] == "vpn_configuration";
-                const auto result = run_vpn_configuration(write, request.at("cmdData"));
+                const auto operation = request.at("cmdType").get<std::string>();
+                const bool write = !operation.starts_with("get_");
+                const auto result = run_configuration(operation, write, request.at("cmdData"));
                 reply["cmdData"] = {{"status", "success"}, {"data", result}, {"reason", ""}};
             }
             catch (const std::exception &error)
